@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GHG Emissions Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: Arial, sans-serif;
+    background: #f0f2f5;
+    color: #333;
+    padding: 24px;
+  }
+
+  h1 { margin-bottom: 24px; color: #1a1a2e; font-size: 1.8rem; }
+  h2 { margin: 28px 0 12px; color: #1a1a2e; font-size: 1.2rem; }
+
+  /* ── KPI CARDS ── */
+  .cards {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 28px;
+  }
+  .card {
+    background: white;
+    padding: 20px 24px;
+    border-radius: 12px;
+    min-width: 180px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    border-left: 5px solid #4e73df;
+  }
+  .card.s1  { border-color: #e74c3c; }
+  .card.s2  { border-color: #3498db; }
+  .card.int { border-color: #2ecc71; }
+  .card.tot { border-color: #9b59b6; }
+  .card h3  { font-size: .85rem; color: #666; margin-bottom: 8px; }
+  .card h2  { font-size: 1.6rem; color: #1a1a2e; }
+
+  /* ── CHARTS ── */
+  .chart-container {
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    margin-bottom: 24px;
+    height: 400px;
+  }
+  .chart-container h3 { margin-bottom: 12px; color: #555; }
+  .chart-container canvas { max-height: 330px; }
+
+  /* ── FORMS ── */
+  form {
+    background: white;
+    padding: 20px 24px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+    margin-bottom: 24px;
+  }
+  .form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .form-row input,
+  .form-row select {
+    padding: 10px 12px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    flex: 1;
+    min-width: 140px;
+    font-size: .9rem;
+  }
+  .form-row input:focus,
+  .form-row select:focus {
+    outline: none;
+    border-color: #4e73df;
+  }
+  button[type="submit"] {
+    padding: 10px 24px;
+    background: #4e73df;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: .95rem;
+  }
+  button[type="submit"]:hover { background: #375bd2; }
+
+  /* ── ERROR / SUCCESS MSG ── */
+  .msg {
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: .9rem;
+    display: none;
+  }
+  .msg.success { background: #d4edda; color: #155724; display: block; }
+  .msg.error   { background: #f8d7da; color: #721c24; display: block; }
+</style>
+</head>
+<body>
+
+<h1>🏭 GHG Emissions Dashboard — Central Steel Plant</h1>
+
+<!-- ── KPI CARDS ── -->
+<div class="cards">
+  <div class="card tot">
+    <h3>Total Emissions (tCO₂)</h3>
+    <h2 id="totalEmission">—</h2>
+  </div>
+  <div class="card s1">
+    <h3>Scope 1 Emissions (tCO₂)</h3>
+    <h2 id="scope1Total">—</h2>
+  </div>
+  <div class="card s2">
+    <h3>Scope 2 Emissions (tCO₂)</h3>
+    <h2 id="scope2Total">—</h2>
+  </div>
+  <div class="card int">
+    <h3>Intensity (kgCO₂/tonne steel)</h3>
+    <h2 id="intensity">—</h2>
+  </div>
+</div>
+
+<!-- ── CHART 1: YoY Stacked Bar ── -->
+<div class="chart-container">
+  <h3> Year-over-Year Emissions (Scope 1 vs Scope 2)</h3>
+  <canvas id="yoyChart"></canvas>
+</div>
+
+<!-- ── CHART 2: Donut Hotspot ── -->
+<div class="chart-container">
+  <h3> Emission Hotspots — Top 10 Sources</h3>
+  <canvas id="hotspotChart"></canvas>
+</div>
+
+<!-- ── CHART 3: Line Trend ── -->
+<div class="chart-container">
+  <h3> Monthly Emission Trend (2024)</h3>
+  <canvas id="trendChart"></canvas>
+</div>
+
+<!-- ── FORM 1: Add Scope 1 ── -->
+<h2> Add Scope 1 Record</h2>
+<form id="scope1Form">
+  <div class="form-row">
+    <input  type="text" id="section" placeholder="Section (e.g. Pellet Plant)" required>
+
+    <!-- FIX 5: dropdown for material -->
+    <select id="material" required>
+      <option value="">— Select Material —</option>
+      <option>Anthracite Coal</option><option>Iron Scrap</option>
+      <option>Petroleum Coke</option><option>Bituminous Coal</option>
+      <option>Calcined Petroleum Coke</option><option>Limestone</option>
+      <option>Natural Gas</option><option>Fuel Oil</option>
+      <option>Diesel</option><option>LPG</option><option>Kerosene</option>
+      <option>Low Carbon Steel</option><option>Ferrochrome</option>
+      <option>Ferro Manganese</option><option>Ferro Silicon</option>
+      <option>Silico Manganese</option><option>Coke Oven Gas</option>
+      <option>Blast Furnace Gas</option><option>BOF Gas</option>
+      <option>Coal Tar</option><option>Pitch</option>
+      <option>EAF Electrodes</option><option>Dolomite</option>
+      <option>Crude Dolomite</option><option>HFO</option>
+      <option>Lubricating Oil</option><option>Hydraulic Oil</option>
+      <option>Transformer Oil</option><option>Ethylene</option>
+      <option>Methane</option><option>Acetylene</option>
+      <option>Oxygen</option><option>Argon</option><option>Nitrogen</option>
+      <option>Ammonia</option><option>Propane</option>
+      <option>Biomass Briquettes</option><option>Charcoal</option>
+      <option>Plastic Waste Fuel</option><option>Wood Chips</option>
+      <option>Firewood</option><option>Carbon Black</option>
+      <option>Steel Scrap</option><option>Recycled Oil</option>
+      <option>Spent Solvents</option><option>Waste Lubricants</option>
+      <option>High Speed Diesel</option><option>Mineral Turpentine Oil</option>
+      <option>Glycerine</option><option>Process Gas Mix</option>
+      <option>Producer Gas</option><option>Sponge Iron</option>
+      <option>Mill Scale</option><option>Hot Metal</option>
+      <option>Refractory Waste</option><option>Carbon Paste</option>
+      <option>Waste Tyres</option><option>Used Oils</option>
+      <option>Coolant Fluids</option><option>Sludge Cake</option>
+      <option>Non-condensable Gases</option><option>Combustible Residue</option>
+      <option>Industrial Grease</option>
+    </select>
+
+    <!-- FIX 5: dropdown for unit -->
+    <select id="unit" required>
+      <option value="">— Unit —</option>
+      <option>tonnes</option>
+      <option>KL</option>
+      <option>kNm3</option>
+      <option>Nm3</option>
+    </select>
+  </div>
+
+  <div class="form-row">
+    <input type="number" id="quantity" placeholder="Quantity" min="0.01" step="any" required>
+    <input type="date"   id="activity_date" required>
+
+    <!-- FIX 4: dropdown for quarter -->
+    <select id="quarter">
+      <option value="">— Quarter (optional) —</option>
+      <option>Q1</option><option>Q2</option>
+      <option>Q3</option><option>Q4</option>
+    </select>
+  </div>
+
+  <button type="submit">Submit Scope 1 Record</button>
+  <div class="msg" id="scope1Msg"></div>
+</form>
+
+<!-- ── FORM 2: Add Business Metric ── -->
+<h2> Add Business Metric</h2>
+<form id="metricForm">
+  <div class="form-row">
+    <input type="date" id="metric_date" required>
+
+    <!-- FIX 6: dropdown for metric_name -->
+    <select id="metric_name" required onchange="autoFillUnit()">
+      <option value="">— Select Metric —</option>
+      <option>Steel Produced</option>
+      <option>Total Employees</option>
+      <option>Revenue</option>
+    </select>
+
+    <input type="number" id="metric_value" placeholder="Value" min="0.01" step="any" required>
+
+    <!-- FIX 6: unit auto-fills based on metric_name -->
+    <input type="text" id="metric_unit" placeholder="Unit (auto-filled)" readonly
+           style="background:#f8f8f8; color:#666;">
+  </div>
+
+  <button type="submit">Save Metric</button>
+  <div class="msg" id="metricMsg"></div>
+</form>
+
+<script>
+// ── FIX 9: store chart instances so we can destroy before recreating ──
+let yoyChartInst = null;
+let hotspotChartInst = null;
+let trendChartInst = null;
+
+// ── FIX 6: auto-fill unit when metric name changes ──
+function autoFillUnit() {
+  const unitMap = {
+    "Steel Produced"  : "tonnes",
+    "Total Employees" : "persons",
+    "Revenue"         : "INR"
+  };
+  const name = document.getElementById("metric_name").value;
+  document.getElementById("metric_unit").value = unitMap[name] || "";
+}
+
+// ── FIX 7: helper to show actual API error ──
+function showMsg(elId, success, text) {
+  const el = document.getElementById(elId);
+  el.className = "msg " + (success ? "success" : "error");
+  el.innerText  = text;
+}
+
+// ═══════════════════════════════════════════════
+// FORM 1 — Submit Scope 1
+// ═══════════════════════════════════════════════
+document.getElementById("scope1Form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const body = {
+    section      : document.getElementById("section").value,
+    material     : document.getElementById("material").value,
+    unit         : document.getElementById("unit").value,
+    quantity     : Number(document.getElementById("quantity").value),
+    activity_date: document.getElementById("activity_date").value,
+    quarter      : document.getElementById("quarter").value || null
+  };
+
+  try {
+    const res = await fetch("/emissions/scope1", {
+      method : "POST",
+      headers: { "Content-Type": "application/json" },
+      body   : JSON.stringify(body)
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      // FIX 7: show actual success details
+      showMsg("scope1Msg", true,
+        ` Record saved! GHG = ${data.ghg_emission.toLocaleString()} tCO₂ `+
+        `(EF used: ${data.ef_used})`
+      );
+      e.target.reset();
+      // reload KPI cards after new data
+      loadIntensity();
+    } else {
+      // FIX 7: show actual API error message
+      const errMsg = data.detail
+        ? (Array.isArray(data.detail)
+            ? data.detail.map(d => d.msg).join(", ")
+            : data.detail)
+        : "Unknown error";
+      showMsg("scope1Msg", false, ` Error: ${errMsg}`);
+    }
+  } catch (err) {
+    showMsg("scope1Msg", false, ` Network error: ${err.message}`);
+  }
+});
+
+// ═══════════════════════════════════════════════
+// FORM 2 — Submit Business Metric
+// ═══════════════════════════════════════════════
+document.getElementById("metricForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const body = {
+    metric_date: document.getElementById("metric_date").value,
+    metric_name: document.getElementById("metric_name").value,
+    value      : Number(document.getElementById("metric_value").value),
+    unit       : document.getElementById("metric_unit").value
+  };
+
+  try {
+    // FIX 1: correct URL /metrics not /business-metrics
+    const res = await fetch("/metrics", {
+      method : "POST",
+      headers: { "Content-Type": "application/json" },
+      body   : JSON.stringify(body)
+    });
+
+    const data = await res.json();
+
+    if (res.ok) {
+      showMsg("metricMsg", true,
+        ` Metric saved! ${data.metric_name} = ${data.value.toLocaleString()} ${data.unit}`
+      );
+      e.target.reset();
+      document.getElementById("metric_unit").value = "";
+    } else {
+      const errMsg = data.detail
+        ? (Array.isArray(data.detail)
+            ? data.detail.map(d => d.msg).join(", ")
+            : data.detail)
+        : "Unknown error";
+      showMsg("metricMsg", false, ` Error: ${errMsg}`);
+    }
+  } catch (err) {
+    showMsg("metricMsg", false, ` Network error: ${err.message}`);
+  }
+});
+
+// ═══════════════════════════════════════════════
+// KPI CARDS — Total + Scope breakdown + Intensity
+// ═══════════════════════════════════════════════
+async function loadIntensity() {
+  try {
+    // FIX 8: null checks on all values
+    const res  = await fetch("/analytics/intensity");
+    const data = await res.json();
+
+    document.getElementById("totalEmission").innerText =
+      (data.total_emissions_tCO2 ?? 0).toLocaleString();
+    document.getElementById("intensity").innerText =
+      (data.intensity_kgCO2_per_tonne ?? 0).toFixed(2);
+
+    // FIX 10: load scope breakdown for separate KPI cards
+    const yoyRes  = await fetch("/analytics/yoy");
+    const yoyData = await yoyRes.json();
+    const s1 = yoyData.filter(x => x.scope === "Scope 1")
+                       .reduce((s, x) => s + x.total_emissions, 0);
+    const s2 = yoyData.filter(x => x.scope === "Scope 2")
+                       .reduce((s, x) => s + x.total_emissions, 0);
+
+    document.getElementById("scope1Total").innerText = s1.toLocaleString();
+    document.getElementById("scope2Total").innerText = s2.toLocaleString();
+
+  } catch (err) {
+    console.error("KPI load error:", err);
+  }
+}
+
+// ═══════════════════════════════════════════════
+// CHART 1 — YoY Stacked Bar
+// ═══════════════════════════════════════════════
+async function loadYOY() {
+  try {
+    const res  = await fetch("/analytics/yoy");
+    const data = await res.json();
+
+    const years  = [...new Set(data.map(x => x.year))];
+    const scope1 = years.map(y =>
+      (data.find(x => x.year === y && x.scope === "Scope 1") || {}).total_emissions || 0
+    );
+    const scope2 = years.map(y =>
+      (data.find(x => x.year === y && x.scope === "Scope 2") || {}).total_emissions || 0
+    );
+
+    // FIX 9: destroy old chart before recreating
+    if (yoyChartInst) yoyChartInst.destroy();
+
+    yoyChartInst = new Chart(document.getElementById("yoyChart"), {
+      type: "bar",
+      data: {
+        labels  : years,
+        datasets: [
+          { label: "Scope 1", data: scope1, backgroundColor: "#e74c3c" },
+          { label: "Scope 2", data: scope2, backgroundColor: "#3498db" }
+        ]
+      },
+      options: {
+        responsive         : true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { stacked: true },
+          y: { stacked: true, title: { display: true, text: "tCO₂" } }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toLocaleString()} tCO₂`
+            }
+          }
+        }
+      }
+    });
+  } catch (err) { console.error("YoY error:", err); }
+}
+
+// ═══════════════════════════════════════════════
+// CHART 2 — Donut Hotspot
+// ═══════════════════════════════════════════════
+async function loadHotspots() {
+  try {
+    const res  = await fetch("/analytics/hotspot?top_n=10");
+    const data = await res.json();
+
+    // FIX 3: truncate long labels so donut doesn't overflow
+    const shortLabel = name =>
+      name.length > 22 ? name.substring(0, 22) + "…" : name;
+
+    if (hotspotChartInst) hotspotChartInst.destroy(); // FIX 9
+
+    hotspotChartInst = new Chart(document.getElementById("hotspotChart"), {
+      type: "doughnut",
+      data: {
+        labels  : data.map(x => shortLabel(x.material)),
+        datasets: [{
+          data           : data.map(x => x.total_emissions),
+          backgroundColor: [
+            "#e74c3c","#3498db","#2ecc71","#f39c12","#9b59b6",
+            "#1abc9c","#e67e22","#34495e","#e91e63","#00bcd4"
+          ]
+        }]
+      },
+      options: {
+        responsive         : true,
+        maintainAspectRatio: false,
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const d = data[ctx.dataIndex];
+                return ` ${d.percentage}%  —  ${d.total_emissions.toLocaleString()} tCO₂`;
+              }
+            }
+          },
+          legend: { position: "right" }
+        }
+      }
+    });
+  } catch (err) { console.error("Hotspot error:", err); }
+}
+
+// ═══════════════════════════════════════════════
+// CHART 3 — Monthly Line Trend
+// ═══════════════════════════════════════════════
+async function loadTrend() {
+  try {
+    const res  = await fetch("/analytics/trend?year=2024");
+    const data = await res.json();
+
+    // FIX 2: group by month and SUM all scopes per month
+    const monthTotals = {};
+    data.forEach(row => {
+      monthTotals[row.month] = (monthTotals[row.month] || 0) + row.total_emissions;
+    });
+    const months = Object.keys(monthTotals).sort();
+    const totals = months.map(m => monthTotals[m]);
+
+    // Also build separate scope lines for richer chart
+    const s1map = {}, s2map = {};
+    data.forEach(row => {
+      if (row.scope === "Scope 1") s1map[row.month] = row.total_emissions;
+      if (row.scope === "Scope 2") s2map[row.month] = row.total_emissions;
+    });
+
+    if (trendChartInst) trendChartInst.destroy(); // FIX 9
+
+    trendChartInst = new Chart(document.getElementById("trendChart"), {
+      type: "line",
+      data: {
+        labels  : months,
+        datasets: [
+          {
+            label          : "Total (all scopes)",
+            data           : totals,
+            borderColor    : "#9b59b6",
+            backgroundColor: "rgba(155,89,182,.1)",
+            fill           : true,
+            tension        : 0.4
+          },
+          {
+            label      : "Scope 1",
+            data       : months.map(m => s1map[m] || 0),
+            borderColor: "#e74c3c",
+            tension    : 0.4,
+            fill       : false
+          },
+          {
+            label      : "Scope 2",
+            data       : months.map(m => s2map[m] || 0),
+            borderColor: "#3498db",
+            tension    : 0.4,
+            fill       : false
+          }
+        ]
+      },
+      options: {
+        responsive         : true,
+        maintainAspectRatio: false,
+        scales: {
+          y: { title: { display: true, text: "tCO₂" } }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: ctx => ` ${ctx.dataset.label}: ${ctx.raw.toLocaleString()} tCO₂`
+            }
+          }
+        }
+      }
+    });
+  } catch (err) { console.error("Trend error:", err); }
+}
+
+// ── Load everything on page start ──
+loadIntensity();
+loadYOY();
+loadHotspots();
+loadTrend();
+</script>
+</body>
+</html>
