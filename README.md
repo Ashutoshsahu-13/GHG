@@ -75,7 +75,7 @@ project/
 
 ### Clone Repository
 
-git clone <repo-url>
+git clone <https://github.com/Ashutoshsahu-13/GHG.git>
 
 cd project
 
